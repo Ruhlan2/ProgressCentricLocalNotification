@@ -5,7 +5,8 @@ package com.ruhlan.progresscentriclocalnotification.ui.presentation
  * @author Ruhlan Usubov
  */
 enum class OrderState {
-    Accepted,
-    Cooked,
-    Delivered
+    START,
+    DESTINATION_1,
+    DESTINATION_2,
+    FINISH
 }

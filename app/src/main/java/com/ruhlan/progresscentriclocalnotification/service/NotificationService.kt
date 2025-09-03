@@ -2,9 +2,14 @@ package com.ruhlan.progresscentriclocalnotification.service
 
 import android.app.NotificationManager
 import android.content.Context
-import androidx.annotation.StringRes
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.compose.ui.util.fastForEach
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.IconCompat
 import com.ruhlan.progresscentriclocalnotification.R
 import com.ruhlan.progresscentriclocalnotification.common.CHANNEL_ID
@@ -24,6 +29,7 @@ class NotificationService @Inject constructor(
     private val context: Context,
     private val notificationManager: NotificationManager
 ) {
+    @RequiresApi(Build.VERSION_CODES.BAKLAVA)
     private fun buildNotificationStyle(orderState: OrderState): NotificationCompat.ProgressStyle {
         val progressStyle = NotificationCompat.ProgressStyle()
             .setProgressStartIcon(
@@ -44,64 +50,78 @@ class NotificationService @Inject constructor(
             ).setProgressSegments(
                 listOf(
                     NotificationCompat.ProgressStyle.Segment(100)
-                        .setColor(android.graphics.Color.RED),
+                        .setColor(android.graphics.Color.GRAY),
                 )
-            )
-            .setProgressPoints(
+            ).setProgressPoints(
                 listOf(
-                    NotificationCompat.ProgressStyle.Point(33)
-                        .setColor(android.graphics.Color.CYAN),
-                    NotificationCompat.ProgressStyle.Point(66)
-                        .setColor(android.graphics.Color.CYAN),
+                    NotificationCompat.ProgressStyle.Point(25)
+                        .setColor(android.graphics.Color.GREEN),
+                    NotificationCompat.ProgressStyle.Point(75)
+                        .setColor(android.graphics.Color.GREEN),
                     NotificationCompat.ProgressStyle.Point(100)
-                        .setColor(android.graphics.Color.CYAN)
+                        .setColor(android.graphics.Color.GREEN)
                 )
             )
 
         when (orderState) {
-            OrderState.Accepted -> {
+            OrderState.START -> {
                 progressStyle.setProgressPoints(
                     listOf(
-                        NotificationCompat.ProgressStyle.Point(33)
-                            .setColor(android.graphics.Color.CYAN)
+                        NotificationCompat.ProgressStyle.Point(25)
+                            .setColor(android.graphics.Color.GREEN)
                     )
                 )
             }
 
-            OrderState.Cooked -> {
+            OrderState.DESTINATION_1 -> {
                 progressStyle.setProgressPoints(
                     listOf(
-                        NotificationCompat.ProgressStyle.Point(33)
-                            .setColor(android.graphics.Color.CYAN),
-                        NotificationCompat.ProgressStyle.Point(66)
-                            .setColor(android.graphics.Color.CYAN)
+                        NotificationCompat.ProgressStyle.Point(25)
+                            .setColor(android.graphics.Color.GREEN),
+                        NotificationCompat.ProgressStyle.Point(50)
+                            .setColor(android.graphics.Color.GREEN)
                     )
                 )
             }
 
-            OrderState.Delivered -> Unit
+            OrderState.DESTINATION_2 -> {
+                progressStyle.setProgressPoints(
+                    listOf(
+                        NotificationCompat.ProgressStyle.Point(25)
+                            .setColor(android.graphics.Color.GREEN),
+                        NotificationCompat.ProgressStyle.Point(50)
+                            .setColor(android.graphics.Color.GREEN),
+                        NotificationCompat.ProgressStyle.Point(75)
+                            .setColor(android.graphics.Color.GREEN)
+                    )
+                )
+            }
+
+            OrderState.FINISH -> Unit
         }
 
         return progressStyle
     }
 
 
+    @RequiresApi(Build.VERSION_CODES.BAKLAVA)
     private fun buildBaseNotification(
         orderState: OrderState,
         progress: Int,
-        @StringRes contentTitle: Int,
-        message: String
+        contentTitle: String,
+        subText: String
     ): NotificationCompat.Builder {
         val notificationBuilder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_taxi_40_dp)
-            .setContentTitle(context.getString(contentTitle))
-            .setContentText(message)
+            .setSubText(subText)
+            .setContentText(contentTitle)
+            .setLargeIcon(getBitmapFromVectorDrawable(context, R.drawable.kia_k5))
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
             .setRequestPromotedOngoing(true)
 
-
         return when (orderState) {
-            OrderState.Accepted -> {
+            OrderState.START -> {
                 notificationBuilder
                     .setContentTitle(orderState.name)
                     .setStyle(
@@ -109,7 +129,7 @@ class NotificationService @Inject constructor(
                     )
             }
 
-            OrderState.Cooked -> {
+            OrderState.DESTINATION_1 -> {
                 notificationBuilder
                     .setContentTitle(orderState.name)
                     .setStyle(
@@ -117,7 +137,15 @@ class NotificationService @Inject constructor(
                     )
             }
 
-            OrderState.Delivered -> {
+            OrderState.DESTINATION_2 -> {
+                notificationBuilder
+                    .setContentTitle(orderState.name)
+                    .setStyle(
+                        buildNotificationStyle(orderState).setProgress(progress)
+                    )
+            }
+
+            OrderState.FINISH -> {
                 notificationBuilder
                     .setContentTitle(orderState.name)
                     .setStyle(
@@ -127,15 +155,17 @@ class NotificationService @Inject constructor(
         }
     }
 
+    @RequiresApi(Build.VERSION_CODES.BAKLAVA)
     fun initDelivery() {
         var progress = 0
         CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
             OrderState.entries.fastForEach { status ->
                 while (
                     when (status) {
-                        OrderState.Accepted -> progress <= 33
-                        OrderState.Cooked -> progress <= 66
-                        OrderState.Delivered -> progress <= 100
+                        OrderState.START -> progress <= 25
+                        OrderState.DESTINATION_1 -> progress <= 50
+                        OrderState.DESTINATION_2 -> progress <= 75
+                        OrderState.FINISH -> progress <= 100
                     }
                 ) {
                     notificationManager.notify(
@@ -143,14 +173,23 @@ class NotificationService @Inject constructor(
                         buildBaseNotification(
                             orderState = status,
                             progress = progress,
-                            contentTitle = R.string.app_name,
-                            message = "ACH023 * White Camry"
+                            contentTitle = "KIA K5, 2020 * White",
+                            subText = "PIN 2234"
                         ).build()
                     )
-                    delay(if (progress % 3 == 0) 1000 else 200)
+                    delay(if (progress % 25 == 0) 1000 else 200)
                     progress++
                 }
             }
         }
+    }
+
+    fun getBitmapFromVectorDrawable(context: Context?, drawableId: Int): Bitmap {
+        val drawable = ContextCompat.getDrawable(context!!, drawableId)
+        val bitmap = createBitmap(drawable!!.intrinsicWidth, drawable.intrinsicHeight)
+        val canvas = Canvas(bitmap)
+        drawable.setBounds(0, 0, canvas.width, canvas.height)
+        drawable.draw(canvas)
+        return bitmap
     }
 }
